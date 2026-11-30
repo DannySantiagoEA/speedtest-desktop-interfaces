@@ -30,26 +30,24 @@ import javax.swing.JScrollPane;
 import javax.swing.JSpinner;
 import javax.swing.JTextArea;
 import javax.swing.SpinnerNumberModel;
-import javax.swing.SwingConstants;
 import javax.swing.border.EmptyBorder;
 import javax.swing.border.LineBorder;
 import javax.swing.border.TitledBorder;
 
 /**
  * Vista interactiva de supervisión de Telemetría de Red, Instrumentación
- * Virtual y Calidad de Servicio (HU-03, HU-04 y HU-05 / Tareas #22 y #23).
- * Integra el rack de instrumentación en vivo (Tacómetro Mbps + Displays
- * digitales de Ping y Jitter + Indicador Semicircular QoS), las tarjetas
- * semafóricas y la bitácora de serie temporal a 200 ms.
+ * Virtual y Calidad de Servicio (HU-03, HU-04 y HU-05 / Tareas #22, #23 y #24).
+ * Integra: - Rack de instrumentación virtual en vivo (Tacómetro Mbps + Displays
+ * digitales Ping/Jitter + Indicador Semicircular QoS). - Panel de resultados
+ * finales consolidados (Bloque de Transporte + Bloque de Calidad + Insignia
+ * semafórica de QoS). - Bitácora de serie temporal en vivo a Δt = 200 ms.
  */
 public class PanelMonitoreoQoS extends JPanel {
 
     // Paleta de colores semafóricos e institucionales
     private static final Color COLOR_FONDO_PANEL = new Color(245, 247, 250);
-    private static final Color COLOR_TARJETA_FONDO = Color.WHITE;
     private static final Color COLOR_BORDE_NEUTRO = new Color(210, 216, 224);
     private static final Color COLOR_TEXTO_TITULO = new Color(44, 62, 80);
-    private static final Color COLOR_TEXTO_SUB = new Color(108, 117, 125);
 
     private static final Color COLOR_OK_VERDE = new Color(25, 135, 84);
     private static final Color COLOR_BUENA_AZUL = new Color(13, 110, 253);
@@ -77,30 +75,8 @@ public class PanelMonitoreoQoS extends JPanel {
     private DisplayDigitalTelemetria displayJitterDigital;
     private IndicadorSemicircularQoS indicadorSemicircularQoS;
 
-    // 6 Tarjetas de telemetría en tiempo real (2 filas x 3 columnas)
-    private JPanel cardDescarga;
-    private JLabel lblValorDescarga;
-    private JLabel lblDetalleDescarga;
-
-    private JPanel cardSubida;
-    private JLabel lblValorSubida;
-    private JLabel lblDetalleSubida;
-
-    private JPanel cardLatencia;
-    private JLabel lblValorLatencia;
-    private JLabel lblDetalleLatencia;
-
-    private JPanel cardJitter;
-    private JLabel lblValorJitter;
-    private JLabel lblDetalleJitter;
-
-    private JPanel cardPerdida;
-    private JLabel lblValorPerdida;
-    private JLabel lblDetallePerdida;
-
-    private JPanel cardCalificacionQoS;
-    private JLabel lblValorCalificacionQoS;
-    private JLabel lblDetalleCalificacionQoS;
+    // Panel de tarjetas consolidadas con insignia semafórica QoS (HU-05 / Tarea #24)
+    private PanelResultadosConsolidados panelResultadosConsolidados;
 
     // Consola de serie temporal a 200 ms
     private JTextArea txtBitacoraTelemetria;
@@ -194,11 +170,11 @@ public class PanelMonitoreoQoS extends JPanel {
         //    Columna 1: Tacómetro Mbps | Columna 2: Displays Digitales Ping + Jitter | Columna 3: Semicírculo QoS
         JPanel panelInstrumentacion = new JPanel(new GridBagLayout());
         panelInstrumentacion.setOpaque(false);
-        panelInstrumentacion.setPreferredSize(new Dimension(0, 212));
+        panelInstrumentacion.setPreferredSize(new Dimension(0, 206));
 
         tacometroVelocidad = new TacometroVelocidad();
-        tacometroVelocidad.setPreferredSize(new Dimension(280, 210));
-        tacometroVelocidad.setMinimumSize(new Dimension(225, 185));
+        tacometroVelocidad.setPreferredSize(new Dimension(280, 204));
+        tacometroVelocidad.setMinimumSize(new Dimension(225, 180));
 
         displayPingDigital = new DisplayDigitalTelemetria(
                 "PING / LATENCIA (RTT)", "ms", 40.0, 150.0, 200.0);
@@ -211,8 +187,8 @@ public class PanelMonitoreoQoS extends JPanel {
         panelDisplaysDigitales.add(displayJitterDigital);
 
         indicadorSemicircularQoS = new IndicadorSemicircularQoS();
-        indicadorSemicircularQoS.setPreferredSize(new Dimension(280, 210));
-        indicadorSemicircularQoS.setMinimumSize(new Dimension(220, 185));
+        indicadorSemicircularQoS.setPreferredSize(new Dimension(280, 204));
+        indicadorSemicircularQoS.setMinimumSize(new Dimension(220, 180));
 
         GridBagConstraints gbc = new GridBagConstraints();
         gbc.gridy = 0;
@@ -234,45 +210,14 @@ public class PanelMonitoreoQoS extends JPanel {
         gbc.insets = new Insets(0, 0, 0, 0);
         panelInstrumentacion.add(indicadorSemicircularQoS, gbc);
 
-        // 3. PANEL DE 6 TARJETAS SEMAFÓRICAS CONSOLIDADAS
-        JPanel panelTarjetas = new JPanel(new GridLayout(2, 3, 8, 6));
-        panelTarjetas.setOpaque(false);
-
-        lblValorDescarga = crearLabelValorPrincipal("0.00 Mbps");
-        lblDetalleDescarga = crearLabelDetalle("Pico: 0.00 Mbps | Recibido: 0.00 MB");
-        cardDescarga = construirTarjeta("DESCARGA SOSTENIDA (DOWNLOAD)", lblValorDescarga, lblDetalleDescarga);
-
-        lblValorSubida = crearLabelValorPrincipal("0.00 Mbps");
-        lblDetalleSubida = crearLabelDetalle("Pico: 0.00 Mbps | Enviado: 0.00 MB");
-        cardSubida = construirTarjeta("SUBIDA SOSTENIDA (UPLOAD)", lblValorSubida, lblDetalleSubida);
-
-        lblValorCalificacionQoS = crearLabelValorPrincipal("SIN EVALUAR");
-        lblDetalleCalificacionQoS = crearLabelDetalle("Índice QoS: -- / 100 | SLA: Pendiente");
-        cardCalificacionQoS = construirTarjeta("CLASIFICACIÓN GLOBAL QoS (SLA)", lblValorCalificacionQoS, lblDetalleCalificacionQoS);
-
-        lblValorLatencia = crearLabelValorPrincipal("0.00 ms");
-        lblDetalleLatencia = crearLabelDetalle("Mín: 0.00 ms | Máx: 0.00 ms");
-        cardLatencia = construirTarjeta("LATENCIA MEDIA (PING / RTT)", lblValorLatencia, lblDetalleLatencia);
-
-        lblValorJitter = crearLabelValorPrincipal("0.00 ms");
-        lblDetalleJitter = crearLabelDetalle("Variación |RTT_i - RTT_{i-1}|: 0.00 ms");
-        cardJitter = construirTarjeta("FLUCTUACIÓN DE FASE (JITTER)", lblValorJitter, lblDetalleJitter);
-
-        lblValorPerdida = crearLabelValorPrincipal("0.0 %");
-        lblDetallePerdida = crearLabelDetalle("Env: 0 | Rec: 0 | Perd: 0");
-        cardPerdida = construirTarjeta("PÉRDIDA DE PAQUETES (LOSS)", lblValorPerdida, lblDetallePerdida);
-
-        panelTarjetas.add(cardDescarga);
-        panelTarjetas.add(cardSubida);
-        panelTarjetas.add(cardCalificacionQoS);
-        panelTarjetas.add(cardLatencia);
-        panelTarjetas.add(cardJitter);
-        panelTarjetas.add(cardPerdida);
+        // 3. PANEL DE RESULTADOS FINALES CONSOLIDADOS (Tarea #24)
+        //    Insignia semafórica QoS + Bloque de Transporte (Down/Up) + Bloque de Calidad (Ping/Jitter/Loss)
+        panelResultadosConsolidados = new PanelResultadosConsolidados();
 
         JPanel bloqueVisualSuperior = new JPanel(new BorderLayout(0, 8));
         bloqueVisualSuperior.setOpaque(false);
         bloqueVisualSuperior.add(panelInstrumentacion, BorderLayout.NORTH);
-        bloqueVisualSuperior.add(panelTarjetas, BorderLayout.CENTER);
+        bloqueVisualSuperior.add(panelResultadosConsolidados, BorderLayout.CENTER);
 
         // 4. PANEL INFERIOR: Bitácora en vivo de serie temporal (200 ms)
         JPanel panelBitacora = new JPanel(new BorderLayout(4, 4));
@@ -297,7 +242,7 @@ public class PanelMonitoreoQoS extends JPanel {
 
         JScrollPane scrollBitacora = new JScrollPane(txtBitacoraTelemetria);
         scrollBitacora.setBorder(new LineBorder(new Color(60, 70, 85), 1));
-        scrollBitacora.setPreferredSize(new Dimension(0, 105));
+        scrollBitacora.setPreferredSize(new Dimension(0, 95));
 
         panelBitacora.add(lblTituloBitacora, BorderLayout.NORTH);
         panelBitacora.add(scrollBitacora, BorderLayout.CENTER);
@@ -350,38 +295,6 @@ public class PanelMonitoreoQoS extends JPanel {
         }
     }
 
-    private JLabel crearLabelValorPrincipal(String textoInicial) {
-        JLabel lbl = new JLabel(textoInicial, SwingConstants.CENTER);
-        lbl.setFont(new Font("Segoe UI", Font.BOLD, 18));
-        lbl.setForeground(COLOR_TEXTO_TITULO);
-        return lbl;
-    }
-
-    private JLabel crearLabelDetalle(String textoInicial) {
-        JLabel lbl = new JLabel(textoInicial, SwingConstants.CENTER);
-        lbl.setFont(new Font("Segoe UI", Font.PLAIN, 10));
-        lbl.setForeground(COLOR_TEXTO_SUB);
-        return lbl;
-    }
-
-    private JPanel construirTarjeta(String titulo, JLabel lblValor, JLabel lblDetalle) {
-        JPanel card = new JPanel(new BorderLayout(2, 2));
-        card.setBackground(COLOR_TARJETA_FONDO);
-        card.setBorder(BorderFactory.createCompoundBorder(
-                new LineBorder(COLOR_BORDE_NEUTRO, 2, true),
-                new EmptyBorder(5, 8, 5, 8)
-        ));
-
-        JLabel lblTit = new JLabel(titulo, SwingConstants.CENTER);
-        lblTit.setFont(new Font("Segoe UI", Font.BOLD, 10));
-        lblTit.setForeground(COLOR_TEXTO_SUB);
-
-        card.add(lblTit, BorderLayout.NORTH);
-        card.add(lblValor, BorderLayout.CENTER);
-        card.add(lblDetalle, BorderLayout.SOUTH);
-        return card;
-    }
-
     // =========================================================================
     // MÉTODOS DE ENLACE DE EVENTOS Y ACCESO A INSTRUMENTOS
     // =========================================================================
@@ -428,6 +341,10 @@ public class PanelMonitoreoQoS extends JPanel {
         return indicadorSemicircularQoS;
     }
 
+    public PanelResultadosConsolidados getPanelResultadosConsolidados() {
+        return panelResultadosConsolidados;
+    }
+
     public void configurarEstadoEjecucion(boolean enCurso) {
         spinnerPaquetesPing.setEnabled(!enCurso);
         comboDuracionThroughput.setEnabled(!enCurso);
@@ -448,35 +365,8 @@ public class PanelMonitoreoQoS extends JPanel {
         displayJitterDigital.reiniciar("Calculando |RTT_i - RTT_{i-1}|...");
         indicadorSemicircularQoS.reiniciar();
 
-        lblValorDescarga.setText("0.00 Mbps");
-        lblValorDescarga.setForeground(COLOR_TEXTO_TITULO);
-        lblDetalleDescarga.setText("Pico: 0.00 Mbps | Recibido: 0.00 MB");
-        actualizarBordeTarjeta(cardDescarga, COLOR_BORDE_NEUTRO);
-
-        lblValorSubida.setText("0.00 Mbps");
-        lblValorSubida.setForeground(COLOR_TEXTO_TITULO);
-        lblDetalleSubida.setText("Pico: 0.00 Mbps | Enviado: 0.00 MB");
-        actualizarBordeTarjeta(cardSubida, COLOR_BORDE_NEUTRO);
-
-        lblValorLatencia.setText("0.00 ms");
-        lblValorLatencia.setForeground(COLOR_TEXTO_TITULO);
-        lblDetalleLatencia.setText("Mín: 0.00 ms | Máx: 0.00 ms");
-        actualizarBordeTarjeta(cardLatencia, COLOR_BORDE_NEUTRO);
-
-        lblValorJitter.setText("0.00 ms");
-        lblValorJitter.setForeground(COLOR_TEXTO_TITULO);
-        lblDetalleJitter.setText("Variación |RTT_i - RTT_{i-1}|: 0.00 ms");
-        actualizarBordeTarjeta(cardJitter, COLOR_BORDE_NEUTRO);
-
-        lblValorPerdida.setText("0.0 %");
-        lblValorPerdida.setForeground(COLOR_TEXTO_TITULO);
-        lblDetallePerdida.setText("Env: 0 | Rec: 0 | Perd: 0");
-        actualizarBordeTarjeta(cardPerdida, COLOR_BORDE_NEUTRO);
-
-        lblValorCalificacionQoS.setText("MIDIENDO...");
-        lblValorCalificacionQoS.setForeground(COLOR_BUENA_AZUL);
-        lblDetalleCalificacionQoS.setText("Fase 1/3: Sondeando calidad de canal...");
-        actualizarBordeTarjeta(cardCalificacionQoS, COLOR_BUENA_AZUL);
+        // Reiniciar tarjetas consolidadas e insignia semafórica (Tarea #24)
+        panelResultadosConsolidados.prepararParaNuevoEnsayo();
 
         barraProgresoGlobal.setValue(0);
         barraProgresoGlobal.setForeground(COLOR_BUENA_AZUL);
@@ -495,8 +385,9 @@ public class PanelMonitoreoQoS extends JPanel {
     }
 
     /**
-     * Actualiza en tiempo real los displays digitales de Latencia y Jitter, las
-     * tarjetas semafóricas y el subtítulo del tacómetro (Fase 1: PING).
+     * Actualiza en tiempo real los displays digitales de Latencia y Jitter, el
+     * Bloque de Calidad consolidado y el subtítulo del tacómetro (Fase 1:
+     * PING).
      */
     public void actualizarMuestraEnVivo(MuestraTelemetria muestra, ResumenQoS resumen,
             int porcentajeFase, int totalPaquetes) {
@@ -533,30 +424,8 @@ public class PanelMonitoreoQoS extends JPanel {
                         resumen.getRttPromedioMs(), resumen.getPorcentajePerdida())
         );
 
-        // 3. Tarjetas de Latencia, Jitter y Packet Loss
-        lblValorLatencia.setText(String.format("%.2f ms", resumen.getRttPromedioMs()));
-        lblDetalleLatencia.setText(String.format("Mín: %.2f ms | Máx: %.2f ms",
-                resumen.getRttMinimoMs(), resumen.getRttMaximoMs()));
-        Color colorRtt = sinRespuestaTotal
-                ? COLOR_CRITICO_ROJO
-                : obtenerColorInverso(resumen.getRttPromedioMs(), 40.0, 80.0, 150.0);
-        lblValorLatencia.setForeground(colorRtt);
-        actualizarBordeTarjeta(cardLatencia, colorRtt);
-
-        lblValorJitter.setText(String.format("%.2f ms", resumen.getJitterAcumuladoMs()));
-        lblDetalleJitter.setText(String.format("Último |ΔRTT|: %.2f ms", resumen.getJitterInstantaneoMs()));
-        Color colorJitter = sinRespuestaTotal
-                ? COLOR_CRITICO_ROJO
-                : obtenerColorInverso(resumen.getJitterAcumuladoMs(), 10.0, 25.0, 50.0);
-        lblValorJitter.setForeground(colorJitter);
-        actualizarBordeTarjeta(cardJitter, colorJitter);
-
-        lblValorPerdida.setText(String.format("%.1f %%", resumen.getPorcentajePerdida()));
-        lblDetallePerdida.setText(String.format("Env: %d | Rec: %d | Perd: %d",
-                resumen.getPaquetesEnviados(), resumen.getPaquetesRecibidos(), resumen.getPaquetesPerdidos()));
-        Color colorLoss = obtenerColorInverso(resumen.getPorcentajePerdida(), 0.5, 2.0, 5.0);
-        lblValorPerdida.setForeground(colorLoss);
-        actualizarBordeTarjeta(cardPerdida, colorLoss);
+        // 3. Bloque de Calidad en el panel de resultados consolidados (Tarea #24)
+        panelResultadosConsolidados.actualizarCalidadEnVivo(resumen);
 
         agregarLineaBitacora("  " + muestra.toString());
     }
@@ -587,9 +456,11 @@ public class PanelMonitoreoQoS extends JPanel {
         tacometroVelocidad.setVelocidadObjetivo(0.0);
         tacometroVelocidad.setModoFase(ModoFase.DESCARGA, "Midiendo Download (200 ms)...");
 
+        panelResultadosConsolidados.actualizarEstadoFaseBanner(
+                "Fase 2/3: Midiendo caudal de descarga sostenido (Δt = 200 ms)...");
+
         lblFaseActiva.setText(String.format("Fase 2/3 [DOWNLOAD]: Recibiendo flujo binario desde %s:%d (Δt = 200 ms)...",
                 host, puerto));
-        lblDetalleCalificacionQoS.setText("Fase 2/3: Midiendo Throughput de Descarga...");
         barraProgresoGlobal.setValue(34);
         barraProgresoGlobal.setString("34% - Iniciando Fase 2/3 (Descarga)");
         agregarLineaBitacora("----------------------------------------------------------------------------------------");
@@ -597,8 +468,8 @@ public class PanelMonitoreoQoS extends JPanel {
     }
 
     /**
-     * Actualiza en tiempo real el tacómetro (velocidad instantánea en Mbps) y
-     * la tarjeta de Descarga (Fase 2: DOWN).
+     * Actualiza en tiempo real el tacómetro y la tarjeta Download del Bloque de
+     * Transporte.
      */
     public void actualizarMuestraDescargaEnVivo(MuestraTelemetria muestra, ResumenDescarga resumen, int porcentajeFase) {
         int progresoGlobal = 33 + Math.min(33, Math.round(porcentajeFase * 0.33f));
@@ -607,15 +478,7 @@ public class PanelMonitoreoQoS extends JPanel {
                 progresoGlobal, muestra.getVelocidadInstMbps()));
 
         tacometroVelocidad.setVelocidadObjetivo(muestra.getVelocidadInstMbps());
-
-        lblValorDescarga.setText(String.format("%.2f Mbps", resumen.getVelocidadPromedioMbps()));
-        double megabytes = resumen.getBytesTotalesRecibidos() / (1024.0 * 1024.0);
-        lblDetalleDescarga.setText(String.format("Inst: %.2f Mbps | Pico: %.2f Mbps (%.2f MB)",
-                muestra.getVelocidadInstMbps(), resumen.getVelocidadMaximaMbps(), megabytes));
-
-        Color colorDown = obtenerColorDirecto(resumen.getVelocidadPromedioMbps(), 50.0, 20.0, 5.0);
-        lblValorDescarga.setForeground(colorDown);
-        actualizarBordeTarjeta(cardDescarga, colorDown);
+        panelResultadosConsolidados.actualizarDescargaEnVivo(muestra, resumen);
 
         agregarLineaBitacora("  " + muestra.toString());
     }
@@ -628,9 +491,11 @@ public class PanelMonitoreoQoS extends JPanel {
         tacometroVelocidad.setVelocidadObjetivo(0.0);
         tacometroVelocidad.setModoFase(ModoFase.SUBIDA, "Midiendo Upload (200 ms)...");
 
+        panelResultadosConsolidados.actualizarEstadoFaseBanner(
+                "Fase 3/3: Midiendo caudal de subida desde memoria RAM (Δt = 200 ms)...");
+
         lblFaseActiva.setText(String.format("Fase 3/3 [UPLOAD]: Transmitiendo bloques en memoria hacia %s:%d (Δt = 200 ms)...",
                 host, puerto));
-        lblDetalleCalificacionQoS.setText("Fase 3/3: Midiendo Throughput de Subida...");
         barraProgresoGlobal.setValue(67);
         barraProgresoGlobal.setString("67% - Iniciando Fase 3/3 (Subida)");
         agregarLineaBitacora("----------------------------------------------------------------------------------------");
@@ -638,8 +503,8 @@ public class PanelMonitoreoQoS extends JPanel {
     }
 
     /**
-     * Actualiza en tiempo real el tacómetro (velocidad instantánea en Mbps) y
-     * la tarjeta de Subida (Fase 3: UP).
+     * Actualiza en tiempo real el tacómetro y la tarjeta Upload del Bloque de
+     * Transporte.
      */
     public void actualizarMuestraSubidaEnVivo(MuestraTelemetria muestra, ResumenSubida resumen, int porcentajeFase) {
         int progresoGlobal = 66 + Math.min(34, Math.round(porcentajeFase * 0.34f));
@@ -648,29 +513,25 @@ public class PanelMonitoreoQoS extends JPanel {
                 progresoGlobal, muestra.getVelocidadInstMbps()));
 
         tacometroVelocidad.setVelocidadObjetivo(muestra.getVelocidadInstMbps());
-
-        lblValorSubida.setText(String.format("%.2f Mbps", resumen.getVelocidadPromedioMbps()));
-        double megabytes = resumen.getBytesTotalesEnviados() / (1024.0 * 1024.0);
-        lblDetalleSubida.setText(String.format("Inst: %.2f Mbps | Pico: %.2f Mbps (%.2f MB)",
-                muestra.getVelocidadInstMbps(), resumen.getVelocidadMaximaMbps(), megabytes));
-
-        Color colorUp = obtenerColorDirecto(resumen.getVelocidadPromedioMbps(), 20.0, 10.0, 2.0);
-        lblValorSubida.setForeground(colorUp);
-        actualizarBordeTarjeta(cardSubida, colorUp);
+        panelResultadosConsolidados.actualizarSubidaEnVivo(muestra, resumen);
 
         agregarLineaBitacora("  " + muestra.toString());
     }
 
     /**
-     * Presenta el dictamen consolidado de la prueba completa (Ping + Down + Up
-     * + Clasificación SLA) sincronizando el tacómetro, los displays digitales,
-     * el indicador semicircular QoS y las 6 tarjetas.
+     * Presenta el dictamen consolidado de la prueba completa sincronizando el
+     * rack de instrumentos (Tareas #22-#23) y el panel de tarjetas consolidadas
+     * con insignia semafórica QoS (Tarea #24).
      */
     public void mostrarResultadoConsolidadoFinal(ResumenQoS resPing,
             ResumenDescarga resDown,
             ResumenSubida resUp,
             ResultadoDiagnosticoQoS diagnosticoQoS,
             boolean cancelado) {
+
+        panelResultadosConsolidados.mostrarResultadosFinales(
+                resPing, resDown, resUp, diagnosticoQoS, cancelado);
+
         if (cancelado) {
             tacometroVelocidad.reiniciarPico();
             tacometroVelocidad.setVelocidadObjetivo(0.0);
@@ -683,11 +544,6 @@ public class PanelMonitoreoQoS extends JPanel {
             barraProgresoGlobal.setForeground(COLOR_ALERTA_NARANJA);
             barraProgresoGlobal.setString("ABORTADO MANUALMENTE (RF-ADQ-05)");
 
-            lblValorCalificacionQoS.setText("CANCELADO");
-            lblValorCalificacionQoS.setForeground(COLOR_ALERTA_NARANJA);
-            lblDetalleCalificacionQoS.setText("Aborto seguro ejecutado sin bloqueo del EDT");
-            actualizarBordeTarjeta(cardCalificacionQoS, COLOR_ALERTA_NARANJA);
-
             agregarLineaBitacora("----------------------------------------------------------------------------------------");
             agregarLineaBitacora("[RF-ADQ-05] ENSAYO INTERRUMPIDO MANUALMENTE. Descriptores TCP/HTTP cerrados con éxito.");
             return;
@@ -695,26 +551,6 @@ public class PanelMonitoreoQoS extends JPanel {
 
         double downProm = (resDown != null) ? resDown.getVelocidadPromedioMbps() : 0.0;
         double upProm = (resUp != null) ? resUp.getVelocidadPromedioMbps() : 0.0;
-
-        // Refrescar valores consolidados exactos de las tarjetas Down/Up para coincidir al centésimo con la BD
-        if (resDown != null) {
-            double mbDown = resDown.getBytesTotalesRecibidos() / (1024.0 * 1024.0);
-            lblValorDescarga.setText(String.format("%.2f Mbps", downProm));
-            lblDetalleDescarga.setText(String.format("Pico: %.2f Mbps | Recibido: %.2f MB",
-                    resDown.getVelocidadMaximaMbps(), mbDown));
-            Color colorDown = obtenerColorDirecto(downProm, 50.0, 20.0, 5.0);
-            lblValorDescarga.setForeground(colorDown);
-            actualizarBordeTarjeta(cardDescarga, colorDown);
-        }
-        if (resUp != null) {
-            double mbUp = resUp.getBytesTotalesEnviados() / (1024.0 * 1024.0);
-            lblValorSubida.setText(String.format("%.2f Mbps", upProm));
-            lblDetalleSubida.setText(String.format("Pico: %.2f Mbps | Enviado: %.2f MB",
-                    resUp.getVelocidadMaximaMbps(), mbUp));
-            Color colorUp = obtenerColorDirecto(upProm, 20.0, 10.0, 2.0);
-            lblValorSubida.setForeground(colorUp);
-            actualizarBordeTarjeta(cardSubida, colorUp);
-        }
 
         if (downProm <= 0.0 && upProm <= 0.0) {
             tacometroVelocidad.reiniciarPico();
@@ -729,7 +565,6 @@ public class PanelMonitoreoQoS extends JPanel {
             );
         }
 
-        // Fijar veredicto oficial final en el Indicador Semicircular QoS (Tarea #23)
         indicadorSemicircularQoS.actualizarQoS(
                 diagnosticoQoS.getIndiceGlobalQoS(),
                 diagnosticoQoS.getCategoria(),
@@ -747,13 +582,6 @@ public class PanelMonitoreoQoS extends JPanel {
                 diagnosticoQoS.isCumpleSla() ? "CUMPLE" : "INCUMPLE",
                 diagnosticoQoS.getDiagnosticoTecnico()));
 
-        lblValorCalificacionQoS.setText(diagnosticoQoS.getCalificacionTexto().toUpperCase());
-        lblValorCalificacionQoS.setForeground(colorCategoria);
-        lblDetalleCalificacionQoS.setText(String.format("Índice: %.1f / 100 | SLA: %s",
-                diagnosticoQoS.getIndiceGlobalQoS(),
-                diagnosticoQoS.isCumpleSla() ? "CUMPLE" : "INCUMPLE"));
-        actualizarBordeTarjeta(cardCalificacionQoS, colorCategoria);
-
         agregarLineaBitacora("========================================================================================");
         agregarLineaBitacora(" RESUMEN CONSOLIDADO DEL ENSAYO (HU-03 + HU-04):");
         if (resPing != null) {
@@ -770,8 +598,7 @@ public class PanelMonitoreoQoS extends JPanel {
     }
 
     /**
-     * Refleja un error crítico de resolución DNS o red en los tres instrumentos
-     * virtuales, la barra de progreso y la bitácora.
+     * Refleja un error crítico de resolución DNS o red en todo el tablero.
      */
     public void mostrarErrorRed(String mensajeError) {
         tacometroVelocidad.reiniciarPico();
@@ -783,14 +610,11 @@ public class PanelMonitoreoQoS extends JPanel {
         indicadorSemicircularQoS.setEstadoEspecial(
                 EstadoVisualQoS.ERROR, 0.0, "Fallo de conexión / DNS");
 
+        panelResultadosConsolidados.mostrarErrorRed(mensajeError);
+
         lblFaseActiva.setText("Error de Red: " + mensajeError);
         barraProgresoGlobal.setForeground(COLOR_CRITICO_ROJO);
         barraProgresoGlobal.setString("ERROR DE RED");
-
-        lblValorCalificacionQoS.setText("ERROR");
-        lblValorCalificacionQoS.setForeground(COLOR_CRITICO_ROJO);
-        lblDetalleCalificacionQoS.setText("No fue posible completar el sondeo");
-        actualizarBordeTarjeta(cardCalificacionQoS, COLOR_CRITICO_ROJO);
 
         agregarLineaBitacora("  [ERROR DE RED] " + mensajeError);
     }
@@ -802,39 +626,6 @@ public class PanelMonitoreoQoS extends JPanel {
 
     public void limpiarBitacora() {
         txtBitacoraTelemetria.setText("");
-    }
-
-    private void actualizarBordeTarjeta(JPanel tarjeta, Color colorBorde) {
-        tarjeta.setBorder(BorderFactory.createCompoundBorder(
-                new LineBorder(colorBorde, 2, true),
-                new EmptyBorder(5, 8, 5, 8)
-        ));
-    }
-
-    private Color obtenerColorDirecto(double valor, double exc, double bueno, double deg) {
-        if (valor >= exc) {
-            return COLOR_OK_VERDE;
-        }
-        if (valor >= bueno) {
-            return COLOR_BUENA_AZUL;
-        }
-        if (valor >= deg) {
-            return COLOR_ALERTA_NARANJA;
-        }
-        return COLOR_CRITICO_ROJO;
-    }
-
-    private Color obtenerColorInverso(double valor, double exc, double bueno, double deg) {
-        if (valor <= exc) {
-            return COLOR_OK_VERDE;
-        }
-        if (valor <= bueno) {
-            return COLOR_BUENA_AZUL;
-        }
-        if (valor <= deg) {
-            return COLOR_ALERTA_NARANJA;
-        }
-        return COLOR_CRITICO_ROJO;
     }
 
     private Color obtenerColorPorCategoria(CategoriaQoS cat) {
