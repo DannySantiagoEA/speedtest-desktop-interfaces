@@ -18,6 +18,7 @@ import java.awt.GridBagConstraints;
 import java.awt.GridBagLayout;
 import java.awt.GridLayout;
 import java.awt.Insets;
+import java.awt.Rectangle;
 import java.awt.event.ActionListener;
 import java.util.Locale;
 import javax.swing.BorderFactory;
@@ -28,7 +29,10 @@ import javax.swing.JPanel;
 import javax.swing.JProgressBar;
 import javax.swing.JScrollPane;
 import javax.swing.JSpinner;
+import javax.swing.JTabbedPane;
 import javax.swing.JTextArea;
+import javax.swing.JViewport;
+import javax.swing.Scrollable;
 import javax.swing.SpinnerNumberModel;
 import javax.swing.border.EmptyBorder;
 import javax.swing.border.LineBorder;
@@ -36,11 +40,16 @@ import javax.swing.border.TitledBorder;
 
 /**
  * Vista interactiva de supervisión de Telemetría de Red, Instrumentación
- * Virtual y Calidad de Servicio (HU-03, HU-04 y HU-05 / Tareas #22, #23 y #24).
- * Integra: - Rack de instrumentación virtual en vivo (Tacómetro Mbps + Displays
- * digitales Ping/Jitter + Indicador Semicircular QoS). - Panel de resultados
- * finales consolidados (Bloque de Transporte + Bloque de Calidad + Insignia
- * semafórica de QoS). - Bitácora de serie temporal en vivo a Δt = 200 ms.
+ * Virtual, Graficación Continua Sincronizada y Calidad de Servicio (HU-03,
+ * HU-04, HU-05 y HU-06).
+ *
+ * Estructura modular en pestañas sobre controles operativos persistentes: -
+ * Pestaña 1 (HU-05): Rack de instrumentación virtual en vivo (Tacómetro +
+ * Displays Ping/Jitter + Semicírculo QoS), Panel de resultados consolidados y
+ * Bitácora a 200 ms, con desplazamiento vertical suave para pantallas
+ * portátiles. - Pestaña 2 (HU-06 / Tarea #27): Curvas temporales 2D
+ * sincronizadas con doble eje (Throughput en Mbps vs. Latencia RTT en ms sobre
+ * tiempo común en segundos).
  */
 public class PanelMonitoreoQoS extends JPanel {
 
@@ -60,7 +69,7 @@ public class PanelMonitoreoQoS extends JPanel {
     private static final Color COLOR_CONSOLA_BG = new Color(20, 26, 35);
     private static final Color COLOR_CONSOLA_FG = new Color(166, 226, 46);
 
-    // Controles operativos superiores
+    // Controles operativos superiores (persistentes sobre todas las pestañas)
     private JSpinner spinnerPaquetesPing;
     private JComboBox<String> comboDuracionThroughput;
     private JButton btnIniciarEnsayoCompleto;
@@ -68,6 +77,9 @@ public class PanelMonitoreoQoS extends JPanel {
     private JButton btnAutodiagnosticoQA;
     private JProgressBar barraProgresoGlobal;
     private JLabel lblFaseActiva;
+
+    // Contenedor de pestañas analíticas (HU-05 + HU-06)
+    private JTabbedPane pestanasVisualizacion;
 
     // Rack de Instrumentación Virtual (HU-05 / Tareas #22 y #23 / RF-VIS-01)
     private TacometroVelocidad tacometroVelocidad;
@@ -81,23 +93,26 @@ public class PanelMonitoreoQoS extends JPanel {
     // Consola de serie temporal a 200 ms
     private JTextArea txtBitacoraTelemetria;
 
+    // Curvas temporales 2D sincronizadas con doble eje (HU-06 / Tarea #27 / RF-VIS-02)
+    private PanelGraficaTemporalDual panelGraficaTemporalDual;
+
     public PanelMonitoreoQoS() {
         inicializarComponentes();
     }
 
     private void inicializarComponentes() {
-        setLayout(new BorderLayout(8, 8));
+        setLayout(new BorderLayout(8, 6));
         setBackground(COLOR_FONDO_PANEL);
         setBorder(BorderFactory.createCompoundBorder(
                 BorderFactory.createTitledBorder(
                         new LineBorder(new Color(180, 190, 205), 1, true),
-                        " Tablero de Instrumentación Virtual y Adquisición Concurrente (Δt = 200 ms — HU-03 / HU-04 / HU-05) ",
+                        " Tablero de Instrumentación Virtual, Adquisición Concurrente y Graficación 2D (Δt = 200 ms — HU-03 a HU-06) ",
                         TitledBorder.LEFT,
                         TitledBorder.TOP,
                         new Font("Segoe UI", Font.BOLD, 13),
                         COLOR_TEXTO_TITULO
                 ),
-                new EmptyBorder(6, 10, 8, 10)
+                new EmptyBorder(4, 10, 6, 10)
         ));
 
         // 1. PANEL SUPERIOR: Controles de ejecución y barra de progreso multifase
@@ -145,6 +160,7 @@ public class PanelMonitoreoQoS extends JPanel {
         barraControles.add(btnCancelarEnsayo);
         barraControles.add(btnAutodiagnosticoQA);
 
+        // Barra de fase + progreso: lblFaseActiva en CENTER y barraProgresoGlobal fija en EAST
         JPanel panelProgreso = new JPanel(new BorderLayout(10, 0));
         panelProgreso.setOpaque(false);
 
@@ -157,24 +173,24 @@ public class PanelMonitoreoQoS extends JPanel {
         barraProgresoGlobal.setStringPainted(true);
         barraProgresoGlobal.setString("0% - Listo para iniciar");
         barraProgresoGlobal.setFont(new Font("Segoe UI", Font.BOLD, 11));
-        barraProgresoGlobal.setPreferredSize(new Dimension(300, 22));
+        barraProgresoGlobal.setPreferredSize(new Dimension(360, 22));
+        barraProgresoGlobal.setMinimumSize(new Dimension(280, 22));
         barraProgresoGlobal.setForeground(COLOR_BUENA_AZUL);
 
-        panelProgreso.add(lblFaseActiva, BorderLayout.WEST);
-        panelProgreso.add(barraProgresoGlobal, BorderLayout.CENTER);
+        panelProgreso.add(lblFaseActiva, BorderLayout.CENTER);
+        panelProgreso.add(barraProgresoGlobal, BorderLayout.EAST);
 
         panelSuperior.add(barraControles, BorderLayout.NORTH);
         panelSuperior.add(panelProgreso, BorderLayout.SOUTH);
 
-        // 2. RACK DE INSTRUMENTACIÓN VIRTUAL (Tareas #22 y #23)
-        //    Columna 1: Tacómetro Mbps | Columna 2: Displays Digitales Ping + Jitter | Columna 3: Semicírculo QoS
+        // 2. PESTAÑA 1: INSTRUMENTACIÓN VIRTUAL + RESULTADOS CONSOLIDADOS + BITÁCORA (HU-05)
         JPanel panelInstrumentacion = new JPanel(new GridBagLayout());
         panelInstrumentacion.setOpaque(false);
-        panelInstrumentacion.setPreferredSize(new Dimension(0, 206));
+        panelInstrumentacion.setPreferredSize(new Dimension(0, 196));
 
         tacometroVelocidad = new TacometroVelocidad();
-        tacometroVelocidad.setPreferredSize(new Dimension(280, 204));
-        tacometroVelocidad.setMinimumSize(new Dimension(225, 180));
+        tacometroVelocidad.setPreferredSize(new Dimension(280, 194));
+        tacometroVelocidad.setMinimumSize(new Dimension(225, 175));
 
         displayPingDigital = new DisplayDigitalTelemetria(
                 "PING / LATENCIA (RTT)", "ms", 40.0, 150.0, 200.0);
@@ -187,8 +203,8 @@ public class PanelMonitoreoQoS extends JPanel {
         panelDisplaysDigitales.add(displayJitterDigital);
 
         indicadorSemicircularQoS = new IndicadorSemicircularQoS();
-        indicadorSemicircularQoS.setPreferredSize(new Dimension(280, 204));
-        indicadorSemicircularQoS.setMinimumSize(new Dimension(220, 180));
+        indicadorSemicircularQoS.setPreferredSize(new Dimension(280, 194));
+        indicadorSemicircularQoS.setMinimumSize(new Dimension(220, 175));
 
         GridBagConstraints gbc = new GridBagConstraints();
         gbc.gridy = 0;
@@ -210,8 +226,6 @@ public class PanelMonitoreoQoS extends JPanel {
         gbc.insets = new Insets(0, 0, 0, 0);
         panelInstrumentacion.add(indicadorSemicircularQoS, gbc);
 
-        // 3. PANEL DE RESULTADOS FINALES CONSOLIDADOS (Tarea #24)
-        //    Insignia semafórica QoS + Bloque de Transporte (Down/Up) + Bloque de Calidad (Ping/Jitter/Loss)
         panelResultadosConsolidados = new PanelResultadosConsolidados();
 
         JPanel bloqueVisualSuperior = new JPanel(new BorderLayout(0, 8));
@@ -219,15 +233,14 @@ public class PanelMonitoreoQoS extends JPanel {
         bloqueVisualSuperior.add(panelInstrumentacion, BorderLayout.NORTH);
         bloqueVisualSuperior.add(panelResultadosConsolidados, BorderLayout.CENTER);
 
-        // 4. PANEL INFERIOR: Bitácora en vivo de serie temporal (200 ms)
         JPanel panelBitacora = new JPanel(new BorderLayout(4, 4));
         panelBitacora.setOpaque(false);
 
         JLabel lblTituloBitacora = new JLabel("Bitácora de Serie Temporal en Vivo (Muestreo Dinámico Δt = 200 ms — Fases PING, DOWN, UP y Veredicto SLA):");
-        lblTituloBitacora.setFont(new Font("Segoe UI", Font.BOLD, 12));
+        lblTituloBitacora.setFont(new Font("Segoe UI", Font.BOLD, 11));
         lblTituloBitacora.setForeground(COLOR_TEXTO_TITULO);
 
-        txtBitacoraTelemetria = new JTextArea(5, 80);
+        txtBitacoraTelemetria = new JTextArea(7, 80);
         txtBitacoraTelemetria.setEditable(false);
         txtBitacoraTelemetria.setBackground(COLOR_CONSOLA_BG);
         txtBitacoraTelemetria.setForeground(COLOR_CONSOLA_FG);
@@ -236,24 +249,88 @@ public class PanelMonitoreoQoS extends JPanel {
                 "========================================================================================\n"
                 + " SPEEDTEST DESKTOP - MOTOR CONCURRENTE DE TELEMETRÍA (Δt = 200 ms / 5 Hz)\n"
                 + " Presione [► Iniciar SpeedTest Completo] para evaluar Ping, Descarga, Subida y SLA,\n"
-                + " o pulse [[QA] Verificar Fórmulas (#20)] para ejecutar el autodiagnóstico matemático.\n"
+                + " y haga clic en la pestaña [2. Curvas 2D Sincronizadas] para ver el doble eje.\n"
                 + "========================================================================================\n"
         );
 
         JScrollPane scrollBitacora = new JScrollPane(txtBitacoraTelemetria);
         scrollBitacora.setBorder(new LineBorder(new Color(60, 70, 85), 1));
-        scrollBitacora.setPreferredSize(new Dimension(0, 95));
+        scrollBitacora.setPreferredSize(new Dimension(0, 150));
+        scrollBitacora.setMinimumSize(new Dimension(0, 125));
 
         panelBitacora.add(lblTituloBitacora, BorderLayout.NORTH);
         panelBitacora.add(scrollBitacora, BorderLayout.CENTER);
 
-        JPanel contenedorCentroSur = new JPanel(new BorderLayout(8, 8));
-        contenedorCentroSur.setOpaque(false);
-        contenedorCentroSur.add(bloqueVisualSuperior, BorderLayout.NORTH);
-        contenedorCentroSur.add(panelBitacora, BorderLayout.CENTER);
+        // Panel desplazable vertical para que siempre permita bajar hasta la consola
+        PanelDesplazableVertical tabInstrumentacion = new PanelDesplazableVertical(new BorderLayout(8, 8));
+        tabInstrumentacion.setBackground(COLOR_FONDO_PANEL);
+        tabInstrumentacion.setBorder(new EmptyBorder(6, 6, 8, 6));
+        tabInstrumentacion.add(bloqueVisualSuperior, BorderLayout.NORTH);
+        tabInstrumentacion.add(panelBitacora, BorderLayout.CENTER);
+
+        JScrollPane scrollTabInstrumentacion = new JScrollPane(
+                tabInstrumentacion,
+                JScrollPane.VERTICAL_SCROLLBAR_AS_NEEDED,
+                JScrollPane.HORIZONTAL_SCROLLBAR_NEVER
+        );
+        scrollTabInstrumentacion.setBorder(BorderFactory.createEmptyBorder());
+        scrollTabInstrumentacion.getViewport().setBackground(COLOR_FONDO_PANEL);
+        scrollTabInstrumentacion.getVerticalScrollBar().setUnitIncrement(16);
+
+        // 3. PESTAÑA 2: CURVAS TEMPORALES 2D SINCRONIZADAS CON DOBLE EJE (HU-06 / TAREA #27)
+        panelGraficaTemporalDual = new PanelGraficaTemporalDual();
+        JPanel tabGraficaDual = new JPanel(new BorderLayout());
+        tabGraficaDual.setBackground(COLOR_FONDO_PANEL);
+        tabGraficaDual.setBorder(new EmptyBorder(6, 4, 4, 4));
+        tabGraficaDual.add(panelGraficaTemporalDual, BorderLayout.CENTER);
+
+        pestanasVisualizacion = new JTabbedPane();
+        pestanasVisualizacion.setFont(new Font("Segoe UI", Font.BOLD, 12));
+        pestanasVisualizacion.addTab("1. Instrumentación Virtual y Consola (HU-05)", scrollTabInstrumentacion);
+        pestanasVisualizacion.addTab("2. Curvas 2D Sincronizadas: Throughput vs. RTT (HU-06)", tabGraficaDual);
 
         add(panelSuperior, BorderLayout.NORTH);
-        add(contenedorCentroSur, BorderLayout.CENTER);
+        add(pestanasVisualizacion, BorderLayout.CENTER);
+    }
+
+    /**
+     * Contenedor Scrollable que se ajusta siempre al ancho del viewport y
+     * habilita desplazamiento vertical solo cuando el contenido supera la
+     * altura visible.
+     */
+    private static class PanelDesplazableVertical extends JPanel implements Scrollable {
+
+        PanelDesplazableVertical(BorderLayout layout) {
+            super(layout);
+        }
+
+        @Override
+        public Dimension getPreferredScrollableViewportSize() {
+            return getPreferredSize();
+        }
+
+        @Override
+        public int getScrollableUnitIncrement(Rectangle visibleRect, int orientation, int direction) {
+            return 16;
+        }
+
+        @Override
+        public int getScrollableBlockIncrement(Rectangle visibleRect, int orientation, int direction) {
+            return Math.max(48, visibleRect.height - 24);
+        }
+
+        @Override
+        public boolean getScrollableTracksViewportWidth() {
+            return true;
+        }
+
+        @Override
+        public boolean getScrollableTracksViewportHeight() {
+            if (getParent() instanceof JViewport) {
+                return getParent().getHeight() > getPreferredSize().height;
+            }
+            return false;
+        }
     }
 
     /**
@@ -295,8 +372,13 @@ public class PanelMonitoreoQoS extends JPanel {
         }
     }
 
+    private void actualizarTextoFaseActiva(String texto) {
+        lblFaseActiva.setText(texto);
+        lblFaseActiva.setToolTipText(texto);
+    }
+
     // =========================================================================
-    // MÉTODOS DE ENLACE DE EVENTOS Y ACCESO A INSTRUMENTOS
+    // MÉTODOS DE ENLACE DE EVENTOS Y ACCESO A INSTRUMENTOS / GRÁFICAS
     // =========================================================================
     public void addIniciarSondeoListener(ActionListener listener) {
         btnIniciarEnsayoCompleto.addActionListener(listener);
@@ -345,6 +427,14 @@ public class PanelMonitoreoQoS extends JPanel {
         return panelResultadosConsolidados;
     }
 
+    public PanelGraficaTemporalDual getPanelGraficaTemporalDual() {
+        return panelGraficaTemporalDual;
+    }
+
+    public JTabbedPane getPestanasVisualizacion() {
+        return pestanasVisualizacion;
+    }
+
     public void configurarEstadoEjecucion(boolean enCurso) {
         spinnerPaquetesPing.setEnabled(!enCurso);
         comboDuracionThroughput.setEnabled(!enCurso);
@@ -358,7 +448,7 @@ public class PanelMonitoreoQoS extends JPanel {
     // MÉTODOS DE ACTUALIZACIÓN VISUAL EN EL EDT (FASES PING, DOWN, UP Y QoS)
     // =========================================================================
     public void prepararNuevoEnsayo(String host, int puerto, int totalPaquetesPing, int duracionFaseMs) {
-        // Reiniciar los 3 instrumentos virtuales
+        // Reiniciar los 3 instrumentos virtuales (HU-05)
         tacometroVelocidad.reiniciar();
         tacometroVelocidad.setModoFase(ModoFase.PING, "Sondeo RTT (" + host + ")");
         displayPingDigital.reiniciar("Sondeando " + host + ":" + puerto + "...");
@@ -368,10 +458,13 @@ public class PanelMonitoreoQoS extends JPanel {
         // Reiniciar tarjetas consolidadas e insignia semafórica (Tarea #24)
         panelResultadosConsolidados.prepararParaNuevoEnsayo();
 
+        // Reiniciar curvas temporales 2D sincronizadas con doble eje (Tarea #27)
+        panelGraficaTemporalDual.prepararNuevoEnsayo(host + ":" + puerto);
+
         barraProgresoGlobal.setValue(0);
         barraProgresoGlobal.setForeground(COLOR_BUENA_AZUL);
         barraProgresoGlobal.setString("0% - Iniciando Fase 1/3 (Ping / RTT)");
-        lblFaseActiva.setText(String.format("Fase 1/3 [PING]: Sondeando %s:%d (%d muestras a 200 ms)...",
+        actualizarTextoFaseActiva(String.format("Fase 1/3 [PING]: Sondeando %s:%d (%d muestras a 200 ms)...",
                 host, puerto, totalPaquetesPing));
 
         txtBitacoraTelemetria.setText("");
@@ -385,9 +478,9 @@ public class PanelMonitoreoQoS extends JPanel {
     }
 
     /**
-     * Actualiza en tiempo real los displays digitales de Latencia y Jitter, el
-     * Bloque de Calidad consolidado y el subtítulo del tacómetro (Fase 1:
-     * PING).
+     * Actualiza en tiempo real los displays digitales, el Bloque de Calidad, el
+     * subtítulo del tacómetro y la serie de Latencia RTT en la gráfica 2D dual
+     * (Fase 1: PING).
      */
     public void actualizarMuestraEnVivo(MuestraTelemetria muestra, ResumenQoS resumen,
             int porcentajeFase, int totalPaquetes) {
@@ -427,6 +520,14 @@ public class PanelMonitoreoQoS extends JPanel {
         // 3. Bloque de Calidad en el panel de resultados consolidados (Tarea #24)
         panelResultadosConsolidados.actualizarCalidadEnVivo(resumen);
 
+        // 4. Eje Y secundario (RTT en ms) de la gráfica temporal 2D sincronizada (Tarea #27)
+        panelGraficaTemporalDual.registrarMuestraPing(
+                muestra.getTiempoTranscurridoSeg(),
+                muestra.getLatenciaInstMs(),
+                muestra.isPaquetePerdido(),
+                resumen.getRttPromedioMs()
+        );
+
         agregarLineaBitacora("  " + muestra.toString());
     }
 
@@ -459,7 +560,10 @@ public class PanelMonitoreoQoS extends JPanel {
         panelResultadosConsolidados.actualizarEstadoFaseBanner(
                 "Fase 2/3: Midiendo caudal de descarga sostenido (Δt = 200 ms)...");
 
-        lblFaseActiva.setText(String.format("Fase 2/3 [DOWNLOAD]: Recibiendo flujo binario desde %s:%d (Δt = 200 ms)...",
+        // Delimitar transición de fase en el eje temporal común (Tarea #27)
+        panelGraficaTemporalDual.marcarInicioFaseDescarga();
+
+        actualizarTextoFaseActiva(String.format("Fase 2/3 [DOWNLOAD]: Recibiendo flujo binario desde %s:%d (Δt = 200 ms)...",
                 host, puerto));
         barraProgresoGlobal.setValue(34);
         barraProgresoGlobal.setString("34% - Iniciando Fase 2/3 (Descarga)");
@@ -468,8 +572,8 @@ public class PanelMonitoreoQoS extends JPanel {
     }
 
     /**
-     * Actualiza en tiempo real el tacómetro y la tarjeta Download del Bloque de
-     * Transporte.
+     * Actualiza en tiempo real el tacómetro, la tarjeta Download y la curva de
+     * Descarga (Eje Y1).
      */
     public void actualizarMuestraDescargaEnVivo(MuestraTelemetria muestra, ResumenDescarga resumen, int porcentajeFase) {
         int progresoGlobal = 33 + Math.min(33, Math.round(porcentajeFase * 0.33f));
@@ -479,6 +583,12 @@ public class PanelMonitoreoQoS extends JPanel {
 
         tacometroVelocidad.setVelocidadObjetivo(muestra.getVelocidadInstMbps());
         panelResultadosConsolidados.actualizarDescargaEnVivo(muestra, resumen);
+
+        // Eje Y primario (Throughput Download en Mbps) de la gráfica 2D sincronizada (Tarea #27)
+        panelGraficaTemporalDual.registrarMuestraDescarga(
+                muestra.getTiempoTranscurridoSeg(),
+                muestra.getVelocidadInstMbps()
+        );
 
         agregarLineaBitacora("  " + muestra.toString());
     }
@@ -494,7 +604,10 @@ public class PanelMonitoreoQoS extends JPanel {
         panelResultadosConsolidados.actualizarEstadoFaseBanner(
                 "Fase 3/3: Midiendo caudal de subida desde memoria RAM (Δt = 200 ms)...");
 
-        lblFaseActiva.setText(String.format("Fase 3/3 [UPLOAD]: Transmitiendo bloques en memoria hacia %s:%d (Δt = 200 ms)...",
+        // Delimitar transición de fase en el eje temporal común (Tarea #27)
+        panelGraficaTemporalDual.marcarInicioFaseSubida();
+
+        actualizarTextoFaseActiva(String.format("Fase 3/3 [UPLOAD]: Transmitiendo bloques en memoria hacia %s:%d (Δt = 200 ms)...",
                 host, puerto));
         barraProgresoGlobal.setValue(67);
         barraProgresoGlobal.setString("67% - Iniciando Fase 3/3 (Subida)");
@@ -503,8 +616,8 @@ public class PanelMonitoreoQoS extends JPanel {
     }
 
     /**
-     * Actualiza en tiempo real el tacómetro y la tarjeta Upload del Bloque de
-     * Transporte.
+     * Actualiza en tiempo real el tacómetro, la tarjeta Upload y la curva de
+     * Subida (Eje Y1).
      */
     public void actualizarMuestraSubidaEnVivo(MuestraTelemetria muestra, ResumenSubida resumen, int porcentajeFase) {
         int progresoGlobal = 66 + Math.min(34, Math.round(porcentajeFase * 0.34f));
@@ -514,6 +627,12 @@ public class PanelMonitoreoQoS extends JPanel {
 
         tacometroVelocidad.setVelocidadObjetivo(muestra.getVelocidadInstMbps());
         panelResultadosConsolidados.actualizarSubidaEnVivo(muestra, resumen);
+
+        // Eje Y primario (Throughput Upload en Mbps) de la gráfica 2D sincronizada (Tarea #27)
+        panelGraficaTemporalDual.registrarMuestraSubida(
+                muestra.getTiempoTranscurridoSeg(),
+                muestra.getVelocidadInstMbps()
+        );
 
         agregarLineaBitacora("  " + muestra.toString());
     }
@@ -540,7 +659,7 @@ public class PanelMonitoreoQoS extends JPanel {
             indicadorSemicircularQoS.setEstadoEspecial(
                     EstadoVisualQoS.CANCELADO, 0.0, "Ensayo abortado (RF-ADQ-05)");
 
-            lblFaseActiva.setText("Fase actual: ENSAYO CANCELADO POR EL OPERADOR (Sockets cerrados de forma segura)");
+            actualizarTextoFaseActiva("Fase actual: ENSAYO CANCELADO POR EL OPERADOR (Sockets cerrados de forma segura)");
             barraProgresoGlobal.setForeground(COLOR_ALERTA_NARANJA);
             barraProgresoGlobal.setString("ABORTADO MANUALMENTE (RF-ADQ-05)");
 
@@ -577,7 +696,7 @@ public class PanelMonitoreoQoS extends JPanel {
         barraProgresoGlobal.setString(String.format("100%% - COMPLETADO | Calificación QoS: %s (%.1f/100)",
                 diagnosticoQoS.getCalificacionTexto().toUpperCase(), diagnosticoQoS.getIndiceGlobalQoS()));
 
-        lblFaseActiva.setText(String.format("Ensayo Finalizado: %s | SLA: %s | %s",
+        actualizarTextoFaseActiva(String.format("Ensayo Finalizado: %s | SLA: %s | %s",
                 diagnosticoQoS.getCalificacionTexto().toUpperCase(),
                 diagnosticoQoS.isCumpleSla() ? "CUMPLE" : "INCUMPLE",
                 diagnosticoQoS.getDiagnosticoTecnico()));
@@ -612,7 +731,7 @@ public class PanelMonitoreoQoS extends JPanel {
 
         panelResultadosConsolidados.mostrarErrorRed(mensajeError);
 
-        lblFaseActiva.setText("Error de Red: " + mensajeError);
+        actualizarTextoFaseActiva("Error de Red: " + mensajeError);
         barraProgresoGlobal.setForeground(COLOR_CRITICO_ROJO);
         barraProgresoGlobal.setString("ERROR DE RED");
 
