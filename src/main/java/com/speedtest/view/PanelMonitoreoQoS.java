@@ -40,16 +40,17 @@ import javax.swing.border.TitledBorder;
 
 /**
  * Vista interactiva de supervisión de Telemetría de Red, Instrumentación
- * Virtual, Graficación Continua Sincronizada y Calidad de Servicio (HU-03,
- * HU-04, HU-05 y HU-06).
+ * Virtual, Graficación Continua Sincronizada y Diagnóstico de Dispersión (HU-03
+ * a HU-06).
  *
  * Estructura modular en pestañas sobre controles operativos persistentes: -
  * Pestaña 1 (HU-05): Rack de instrumentación virtual en vivo (Tacómetro +
  * Displays Ping/Jitter + Semicírculo QoS), Panel de resultados consolidados y
- * Bitácora a 200 ms, con desplazamiento vertical suave para pantallas
- * portátiles. - Pestaña 2 (HU-06 / Tarea #27): Curvas temporales 2D
+ * Bitácora a 200 ms. - Pestaña 2 (HU-06 / Tarea #27): Curvas temporales 2D
  * sincronizadas con doble eje (Throughput en Mbps vs. Latencia RTT en ms sobre
- * tiempo común en segundos).
+ * tiempo común en segundos). - Pestaña 3 (HU-06 / Tarea #28): Gráfico de
+ * dispersión (Scatter Plot) de latencia individual vs. línea base media, picos
+ * de jitter y marcas de paquetes perdidos.
  */
 public class PanelMonitoreoQoS extends JPanel {
 
@@ -93,8 +94,9 @@ public class PanelMonitoreoQoS extends JPanel {
     // Consola de serie temporal a 200 ms
     private JTextArea txtBitacoraTelemetria;
 
-    // Curvas temporales 2D sincronizadas con doble eje (HU-06 / Tarea #27 / RF-VIS-02)
+    // Diagramas de visualización avanzada (HU-06 / Tareas #27 y #28)
     private PanelGraficaTemporalDual panelGraficaTemporalDual;
+    private PanelDispersionLatencia panelDispersionLatencia;
 
     public PanelMonitoreoQoS() {
         inicializarComponentes();
@@ -249,7 +251,7 @@ public class PanelMonitoreoQoS extends JPanel {
                 "========================================================================================\n"
                 + " SPEEDTEST DESKTOP - MOTOR CONCURRENTE DE TELEMETRÍA (Δt = 200 ms / 5 Hz)\n"
                 + " Presione [► Iniciar SpeedTest Completo] para evaluar Ping, Descarga, Subida y SLA,\n"
-                + " y haga clic en la pestaña [2. Curvas 2D Sincronizadas] para ver el doble eje.\n"
+                + " y explore las pestañas [2. Curvas 2D] y [3. Dispersión de Latencia] de la HU-06.\n"
                 + "========================================================================================\n"
         );
 
@@ -284,10 +286,18 @@ public class PanelMonitoreoQoS extends JPanel {
         tabGraficaDual.setBorder(new EmptyBorder(6, 4, 4, 4));
         tabGraficaDual.add(panelGraficaTemporalDual, BorderLayout.CENTER);
 
+        // 4. PESTAÑA 3: GRÁFICO DE DISPERSIÓN DE LATENCIA VS. MEDIA (HU-06 / TAREA #28)
+        panelDispersionLatencia = new PanelDispersionLatencia();
+        JPanel tabDispersion = new JPanel(new BorderLayout());
+        tabDispersion.setBackground(COLOR_FONDO_PANEL);
+        tabDispersion.setBorder(new EmptyBorder(6, 4, 4, 4));
+        tabDispersion.add(panelDispersionLatencia, BorderLayout.CENTER);
+
         pestanasVisualizacion = new JTabbedPane();
         pestanasVisualizacion.setFont(new Font("Segoe UI", Font.BOLD, 12));
         pestanasVisualizacion.addTab("1. Instrumentación Virtual y Consola (HU-05)", scrollTabInstrumentacion);
-        pestanasVisualizacion.addTab("2. Curvas 2D Sincronizadas: Throughput vs. RTT (HU-06)", tabGraficaDual);
+        pestanasVisualizacion.addTab("2. Curvas 2D: Throughput vs. RTT (HU-06)", tabGraficaDual);
+        pestanasVisualizacion.addTab("3. Dispersión de Latencia: Scatter Plot (HU-06)", tabDispersion);
 
         add(panelSuperior, BorderLayout.NORTH);
         add(pestanasVisualizacion, BorderLayout.CENTER);
@@ -431,6 +441,10 @@ public class PanelMonitoreoQoS extends JPanel {
         return panelGraficaTemporalDual;
     }
 
+    public PanelDispersionLatencia getPanelDispersionLatencia() {
+        return panelDispersionLatencia;
+    }
+
     public JTabbedPane getPestanasVisualizacion() {
         return pestanasVisualizacion;
     }
@@ -458,8 +472,10 @@ public class PanelMonitoreoQoS extends JPanel {
         // Reiniciar tarjetas consolidadas e insignia semafórica (Tarea #24)
         panelResultadosConsolidados.prepararParaNuevoEnsayo();
 
-        // Reiniciar curvas temporales 2D sincronizadas con doble eje (Tarea #27)
-        panelGraficaTemporalDual.prepararNuevoEnsayo(host + ":" + puerto);
+        // Reiniciar gráficas sincronizadas y scatter plot (HU-06 / Tareas #27 y #28)
+        String etiquetaDestino = host + ":" + puerto;
+        panelGraficaTemporalDual.prepararNuevoEnsayo(etiquetaDestino);
+        panelDispersionLatencia.prepararNuevoEnsayo(etiquetaDestino);
 
         barraProgresoGlobal.setValue(0);
         barraProgresoGlobal.setForeground(COLOR_BUENA_AZUL);
@@ -478,9 +494,9 @@ public class PanelMonitoreoQoS extends JPanel {
     }
 
     /**
-     * Actualiza en tiempo real los displays digitales, el Bloque de Calidad, el
-     * subtítulo del tacómetro y la serie de Latencia RTT en la gráfica 2D dual
-     * (Fase 1: PING).
+     * Actualiza en tiempo real los displays digitales, el Bloque de Calidad, la
+     * gráfica dual 2D y el Scatter Plot de dispersión de latencia (Fase 1:
+     * PING).
      */
     public void actualizarMuestraEnVivo(MuestraTelemetria muestra, ResumenQoS resumen,
             int porcentajeFase, int totalPaquetes) {
@@ -528,6 +544,16 @@ public class PanelMonitoreoQoS extends JPanel {
                 resumen.getRttPromedioMs()
         );
 
+        // 5. Gráfico de dispersión (Scatter Plot) de latencia individual vs. media (Tarea #28)
+        panelDispersionLatencia.registrarMuestraLatencia(
+                resumen.getPaquetesEnviados(),
+                muestra.getTiempoTranscurridoSeg(),
+                muestra.getLatenciaInstMs(),
+                muestra.isPaquetePerdido(),
+                resumen.getRttPromedioMs(),
+                resumen.getJitterAcumuladoMs()
+        );
+
         agregarLineaBitacora("  " + muestra.toString());
     }
 
@@ -560,7 +586,6 @@ public class PanelMonitoreoQoS extends JPanel {
         panelResultadosConsolidados.actualizarEstadoFaseBanner(
                 "Fase 2/3: Midiendo caudal de descarga sostenido (Δt = 200 ms)...");
 
-        // Delimitar transición de fase en el eje temporal común (Tarea #27)
         panelGraficaTemporalDual.marcarInicioFaseDescarga();
 
         actualizarTextoFaseActiva(String.format("Fase 2/3 [DOWNLOAD]: Recibiendo flujo binario desde %s:%d (Δt = 200 ms)...",
@@ -584,7 +609,6 @@ public class PanelMonitoreoQoS extends JPanel {
         tacometroVelocidad.setVelocidadObjetivo(muestra.getVelocidadInstMbps());
         panelResultadosConsolidados.actualizarDescargaEnVivo(muestra, resumen);
 
-        // Eje Y primario (Throughput Download en Mbps) de la gráfica 2D sincronizada (Tarea #27)
         panelGraficaTemporalDual.registrarMuestraDescarga(
                 muestra.getTiempoTranscurridoSeg(),
                 muestra.getVelocidadInstMbps()
@@ -604,7 +628,6 @@ public class PanelMonitoreoQoS extends JPanel {
         panelResultadosConsolidados.actualizarEstadoFaseBanner(
                 "Fase 3/3: Midiendo caudal de subida desde memoria RAM (Δt = 200 ms)...");
 
-        // Delimitar transición de fase en el eje temporal común (Tarea #27)
         panelGraficaTemporalDual.marcarInicioFaseSubida();
 
         actualizarTextoFaseActiva(String.format("Fase 3/3 [UPLOAD]: Transmitiendo bloques en memoria hacia %s:%d (Δt = 200 ms)...",
@@ -628,7 +651,6 @@ public class PanelMonitoreoQoS extends JPanel {
         tacometroVelocidad.setVelocidadObjetivo(muestra.getVelocidadInstMbps());
         panelResultadosConsolidados.actualizarSubidaEnVivo(muestra, resumen);
 
-        // Eje Y primario (Throughput Upload en Mbps) de la gráfica 2D sincronizada (Tarea #27)
         panelGraficaTemporalDual.registrarMuestraSubida(
                 muestra.getTiempoTranscurridoSeg(),
                 muestra.getVelocidadInstMbps()
