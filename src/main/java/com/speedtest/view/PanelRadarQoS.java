@@ -15,6 +15,7 @@ import java.awt.FontMetrics;
 import java.awt.Graphics;
 import java.awt.Graphics2D;
 import java.awt.GridLayout;
+import java.awt.Rectangle;
 import java.awt.RenderingHints;
 import java.awt.geom.Ellipse2D;
 import java.awt.geom.Line2D;
@@ -22,11 +23,16 @@ import java.awt.geom.Path2D;
 import java.awt.geom.RoundRectangle2D;
 import java.util.Locale;
 import javax.swing.BorderFactory;
+import javax.swing.Box;
+import javax.swing.BoxLayout;
 import javax.swing.JButton;
 import javax.swing.JCheckBox;
 import javax.swing.JFrame;
 import javax.swing.JLabel;
 import javax.swing.JPanel;
+import javax.swing.JScrollPane;
+import javax.swing.JViewport;
+import javax.swing.Scrollable;
 import javax.swing.SwingConstants;
 import javax.swing.SwingUtilities;
 import javax.swing.Timer;
@@ -118,15 +124,12 @@ public class PanelRadarQoS extends JPanel {
         chkMostrarAnilloOptimo = crearCheck("Meta Óptima (85 pts)", COLOR_POLIGONO_OPTIMO, true);
         chkDesglosarDownUp = crearCheck("Modo 5 Ejes (Desglosar Down / Up)", COLOR_TEXTO_CLARO, false);
 
-        chkMostrarPoligonoSla.addActionListener(e -> {
-            lienzoRadar.setMostrarPoligonoSla(chkMostrarPoligonoSla.isSelected());
-        });
-        chkMostrarAnilloOptimo.addActionListener(e -> {
-            lienzoRadar.setMostrarAnilloOptimo(chkMostrarAnilloOptimo.isSelected());
-        });
-        chkDesglosarDownUp.addActionListener(e -> {
-            lienzoRadar.setModoCincoEjes(chkDesglosarDownUp.isSelected());
-        });
+        chkMostrarPoligonoSla.addActionListener(e
+                -> lienzoRadar.setMostrarPoligonoSla(chkMostrarPoligonoSla.isSelected()));
+        chkMostrarAnilloOptimo.addActionListener(e
+                -> lienzoRadar.setMostrarAnilloOptimo(chkMostrarAnilloOptimo.isSelected()));
+        chkDesglosarDownUp.addActionListener(e
+                -> lienzoRadar.setModoCincoEjes(chkDesglosarDownUp.isSelected()));
 
         panelChecks.add(chkMostrarPoligonoSla);
         panelChecks.add(chkMostrarAnilloOptimo);
@@ -140,69 +143,83 @@ public class PanelRadarQoS extends JPanel {
         barraControles.add(lblResumenVeredicto, BorderLayout.EAST);
 
         // 2. PANEL DERECHO DE AUDITORÍA MULTIVARIABLE CONTRA CONTRATO SLA
-        JPanel panelDerecho = new JPanel(new BorderLayout(0, 8));
+        JPanel panelDerecho = new JPanel(new BorderLayout(0, 6));
         panelDerecho.setBackground(COLOR_FONDO_PANEL_DER);
-        panelDerecho.setPreferredSize(new Dimension(355, 0));
+        panelDerecho.setPreferredSize(new Dimension(365, 0));
         panelDerecho.setBorder(BorderFactory.createCompoundBorder(
                 BorderFactory.createMatteBorder(0, 1, 0, 0, COLOR_BORDE_TARJETA),
-                new EmptyBorder(10, 12, 10, 12)
-        ));
-
-        // Cabecera de veredicto del panel derecho
-        JPanel cabeceraDer = new JPanel(new GridLayout(3, 1, 0, 2));
-        cabeceraDer.setOpaque(false);
-        cabeceraDer.setBorder(BorderFactory.createCompoundBorder(
-                new LineBorder(COLOR_BORDE_TARJETA, 1, true),
                 new EmptyBorder(8, 10, 8, 10)
         ));
 
+        // Cabecera compacta de veredicto del panel derecho
+        JPanel cabeceraDer = new JPanel(new GridLayout(3, 1, 0, 1));
+        cabeceraDer.setOpaque(false);
+        cabeceraDer.setBorder(BorderFactory.createCompoundBorder(
+                new LineBorder(COLOR_BORDE_TARJETA, 1, true),
+                new EmptyBorder(6, 9, 6, 9)
+        ));
+
         lblTituloDestino = new JLabel("AUDITORÍA SLA MULTIVARIABLE [En espera]", SwingConstants.LEFT);
-        lblTituloDestino.setFont(new Font("Segoe UI", Font.BOLD, 11));
+        lblTituloDestino.setFont(new Font("Segoe UI", Font.BOLD, 10));
         lblTituloDestino.setForeground(COLOR_TEXTO_SEC);
 
         lblIndiceGlobal = new JLabel("--.- / 100 pts", SwingConstants.LEFT);
-        lblIndiceGlobal.setFont(new Font("Consolas", Font.BOLD, 22));
+        lblIndiceGlobal.setFont(new Font("Consolas", Font.BOLD, 19));
         lblIndiceGlobal.setForeground(COLOR_TEXTO_CLARO);
 
         lblCategoriaSla = new JLabel("CATEGORÍA: SIN EVALUAR | SLA: PENDIENTE", SwingConstants.LEFT);
-        lblCategoriaSla.setFont(new Font("Segoe UI", Font.BOLD, 11));
+        lblCategoriaSla.setFont(new Font("Segoe UI", Font.BOLD, 10));
         lblCategoriaSla.setForeground(COLOR_TEXTO_SEC);
 
         cabeceraDer.add(lblTituloDestino);
         cabeceraDer.add(lblIndiceGlobal);
         cabeceraDer.add(lblCategoriaSla);
 
-        // 4 tarjetas de dimensión normalizada vs umbral SLA
-        JPanel listaDimensiones = new JPanel(new GridLayout(4, 1, 0, 7));
-        listaDimensiones.setOpaque(false);
+        // 4 tarjetas de dimensión normalizada dentro de contenedor desplazable (cero aplastamiento)
+        PanelListaDesplazable listaDimensiones = new PanelListaDesplazable();
+        listaDimensiones.setLayout(new BoxLayout(listaDimensiones, BoxLayout.Y_AXIS));
+        listaDimensiones.setBackground(COLOR_FONDO_PANEL_DER);
+        listaDimensiones.setBorder(new EmptyBorder(1, 0, 1, 2));
 
         cardThroughput = new TarjetaDimensionSLA(
                 "1. THROUGHPUT (DOWN / UP)",
-                String.format(Locale.US, "SLA Mín: >= %.0f / %.0f Mbps",
+                String.format(Locale.US, "SLA: >= %.0f / %.0f Mbps",
                         umbralesRef.getDescargaBuenaMbps(), umbralesRef.getSubidaBuenaMbps()));
         cardLatencia = new TarjetaDimensionSLA(
                 "2. LATENCIA MEDIA (RTT)",
-                String.format(Locale.US, "SLA Mín: <= %.0f ms", umbralesRef.getRttBuenoMs()));
+                String.format(Locale.US, "SLA: <= %.0f ms", umbralesRef.getRttBuenoMs()));
         cardJitter = new TarjetaDimensionSLA(
                 "3. FLUCTUACIÓN (JITTER)",
-                String.format(Locale.US, "SLA Mín: <= %.0f ms", umbralesRef.getJitterBuenoMs()));
+                String.format(Locale.US, "SLA: <= %.0f ms", umbralesRef.getJitterBuenoMs()));
         cardPerdida = new TarjetaDimensionSLA(
                 "4. PACKET LOSS (INTEGRIDAD)",
-                String.format(Locale.US, "SLA Mín: <= %.1f %%", umbralesRef.getPerdidaBuenaPct()));
+                String.format(Locale.US, "SLA: <= %.1f %%", umbralesRef.getPerdidaBuenaPct()));
 
         listaDimensiones.add(cardThroughput);
+        listaDimensiones.add(Box.createVerticalStrut(6));
         listaDimensiones.add(cardLatencia);
+        listaDimensiones.add(Box.createVerticalStrut(6));
         listaDimensiones.add(cardJitter);
+        listaDimensiones.add(Box.createVerticalStrut(6));
         listaDimensiones.add(cardPerdida);
+
+        JScrollPane scrollDimensiones = new JScrollPane(
+                listaDimensiones,
+                JScrollPane.VERTICAL_SCROLLBAR_AS_NEEDED,
+                JScrollPane.HORIZONTAL_SCROLLBAR_NEVER
+        );
+        scrollDimensiones.setBorder(BorderFactory.createEmptyBorder());
+        scrollDimensiones.getViewport().setBackground(COLOR_FONDO_PANEL_DER);
+        scrollDimensiones.getVerticalScrollBar().setUnitIncrement(14);
 
         // Diagnóstico textual al pie
         lblDiagnosticoLateral = new JLabel("<html><i>Ejecute un ensayo completo para proyectar la huella real de QoS sobre el polígono SLA.</i></html>");
-        lblDiagnosticoLateral.setFont(new Font("Segoe UI", Font.PLAIN, 11));
+        lblDiagnosticoLateral.setFont(new Font("Segoe UI", Font.PLAIN, 10));
         lblDiagnosticoLateral.setForeground(COLOR_TEXTO_SEC);
-        lblDiagnosticoLateral.setBorder(new EmptyBorder(4, 2, 0, 2));
+        lblDiagnosticoLateral.setBorder(new EmptyBorder(3, 2, 0, 2));
 
         panelDerecho.add(cabeceraDer, BorderLayout.NORTH);
-        panelDerecho.add(listaDimensiones, BorderLayout.CENTER);
+        panelDerecho.add(scrollDimensiones, BorderLayout.CENTER);
         panelDerecho.add(lblDiagnosticoLateral, BorderLayout.SOUTH);
 
         add(barraControles, BorderLayout.NORTH);
@@ -438,6 +455,41 @@ public class PanelRadarQoS extends JPanel {
         }
     }
 
+    /**
+     * Panel auxiliar Scrollable que ajusta su ancho al viewport y evita la
+     * compresión vertical de las tarjetas SLA en pantallas de menor altura.
+     */
+    private static class PanelListaDesplazable extends JPanel implements Scrollable {
+
+        @Override
+        public Dimension getPreferredScrollableViewportSize() {
+            return getPreferredSize();
+        }
+
+        @Override
+        public int getScrollableUnitIncrement(Rectangle visibleRect, int orientation, int direction) {
+            return 14;
+        }
+
+        @Override
+        public int getScrollableBlockIncrement(Rectangle visibleRect, int orientation, int direction) {
+            return Math.max(40, visibleRect.height - 16);
+        }
+
+        @Override
+        public boolean getScrollableTracksViewportWidth() {
+            return true;
+        }
+
+        @Override
+        public boolean getScrollableTracksViewportHeight() {
+            if (getParent() instanceof JViewport) {
+                return getParent().getHeight() > getPreferredSize().height;
+            }
+            return false;
+        }
+    }
+
     // =========================================================================
     // LIENZO VECTORIAL DEL DIAGRAMA DE RADAR / POLAR (Graphics2D + 60 FPS)
     // =========================================================================
@@ -447,6 +499,10 @@ public class PanelRadarQoS extends JPanel {
         private static final double FACTOR_SUAVIZADO = 0.18;
         private static final double EPSILON = 0.12;
         private static final int[] ANILLOS_ESCALA = {25, 50, 75, 100};
+
+        // Márgenes verticales reservados para título/etiqueta Norte y etiqueta Sur/leyenda
+        private static final double MARGEN_SUPERIOR_PX = 82.0;
+        private static final double MARGEN_INFERIOR_PX = 74.0;
 
         // Puntajes objetivo y suavizados [0..100]
         private double objDown, objUp, objRtt, objJit, objLoss;
@@ -596,20 +652,20 @@ public class PanelRadarQoS extends JPanel {
                 }
 
                 // 1. Título y subtítulo del diagrama
-                Font fTit = new Font("Segoe UI", Font.BOLD, 14);
+                Font fTit = new Font("Segoe UI", Font.BOLD, 13);
                 g2.setFont(fTit);
                 FontMetrics fmTit = g2.getFontMetrics();
                 String titulo = modoCincoEjes
                         ? "Diagrama Radar QoS vs. Contrato SLA (5 Dimensiones Normalizadas 0-100)"
                         : "Diagrama Radar QoS vs. Contrato SLA (4 Dimensiones Normalizadas 0-100)";
                 g2.setColor(COLOR_TEXTO_CLARO);
-                g2.drawString(titulo, (float) ((w - fmTit.stringWidth(titulo)) / 2.0), 22.0f);
+                g2.drawString(titulo, (float) ((w - fmTit.stringWidth(titulo)) / 2.0), 19.0f);
 
                 Font fSub = new Font("Consolas", Font.BOLD, 11);
                 g2.setFont(fSub);
                 FontMetrics fmSub = g2.getFontMetrics();
                 g2.setColor(hayDatos ? colorHuella : COLOR_TEXTO_SEC);
-                g2.drawString(subtituloSuperior, (float) ((w - fmSub.stringWidth(subtituloSuperior)) / 2.0), 39.0f);
+                g2.drawString(subtituloSuperior, (float) ((w - fmSub.stringWidth(subtituloSuperior)) / 2.0), 35.0f);
 
                 // 2. Definir ejes activos (4 ejes oficiales de Tarea #29 o 5 ejes desglosados)
                 int numEjes = modoCincoEjes ? 5 : 4;
@@ -643,11 +699,12 @@ public class PanelRadarQoS extends JPanel {
                     valoresEjes = new double[]{scoreThr, curRtt, curJit, curLoss};
                 }
 
-                // 3. Geometría centrada dejando márgenes amplios para etiquetas y leyenda inferior
+                // 3. Geometría centrada dentro de la banda vertical útil (sin cruzar leyenda ni subtítulo)
+                double altoUtil = Math.max(120.0, h - MARGEN_SUPERIOR_PX - MARGEN_INFERIOR_PX);
+                double radioMax = Math.min((w - 250.0) / 2.0, altoUtil / 2.0);
+                radioMax = Math.max(58.0, radioMax);
                 double cx = w / 2.0;
-                double cy = (h + 24.0) / 2.0;
-                double radioMax = Math.min((w - 230.0) / 2.0, (h - 135.0) / 2.0);
-                radioMax = Math.max(65.0, radioMax);
+                double cy = MARGEN_SUPERIOR_PX + (altoUtil / 2.0);
 
                 // 4. Polígonos concéntricos de malla (25, 50, 75, 100)
                 dibujarMallaConcentricayRadios(g2, cx, cy, radioMax, numEjes);
@@ -670,7 +727,7 @@ public class PanelRadarQoS extends JPanel {
                 // 8. Etiquetas de los ejes con valor físico y puntaje normalizado
                 dibujarEtiquetasEjes(g2, cx, cy, radioMax, numEjes, nombresEjes, detallesReales, valoresEjes);
 
-                // 9. Leyenda inferior compacta
+                // 9. Leyenda inferior separada con margen limpio
                 dibujarLeyendaInferior(g2, w, h);
 
             } finally {
@@ -695,12 +752,10 @@ public class PanelRadarQoS extends JPanel {
                 g2.setColor(nivel == 100 ? new Color(71, 85, 105) : COLOR_GRILLA);
                 g2.draw(anillo);
 
-                // Etiqueta numérica del anillo ligeramente a la derecha del eje Norte
                 g2.setColor(COLOR_TEXTO_SEC);
                 g2.drawString(String.valueOf(nivel), (float) (cx + 5.0), (float) (cy - r + 4.0));
             }
 
-            // Radios desde el centro hasta cada vértice
             g2.setStroke(new BasicStroke(1.1f));
             g2.setColor(COLOR_GRILLA);
             for (int i = 0; i < numEjes; i++) {
@@ -774,17 +829,14 @@ public class PanelRadarQoS extends JPanel {
             }
             huella.closePath();
 
-            // Relleno semitransparente de la huella real
             g2.setColor(new Color(
                     colorHuella.getRed(), colorHuella.getGreen(), colorHuella.getBlue(), 88));
             g2.fill(huella);
 
-            // Contorno sólido destacado
             g2.setStroke(new BasicStroke(2.6f, BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND));
             g2.setColor(colorHuella);
             g2.draw(huella);
 
-            // Vértices resaltados con color individual de cumplimiento (rojo si cae bajo 70 pts)
             for (int i = 0; i < numEjes; i++) {
                 Color cVertice = (valores[i] >= NIVEL_POLIGONO_SLA) ? colorHuella : COLOR_CRITICA;
                 double rDot = 5.0;
@@ -804,42 +856,48 @@ public class PanelRadarQoS extends JPanel {
             FontMetrics fmNom = g2.getFontMetrics(fNombre);
             FontMetrics fmDet = g2.getFontMetrics(fDetalle);
 
-            double radioEtiqueta = radioMax + 18.0;
-
             for (int i = 0; i < numEjes; i++) {
                 double ang = anguloEjeRad(i, numEjes);
                 double cos = Math.cos(ang);
                 double sin = Math.sin(ang);
 
-                double ax = cx + radioEtiqueta * cos;
-                double ay = cy + radioEtiqueta * sin;
+                double vx = cx + radioMax * cos;
+                double vy = cy + radioMax * sin;
 
                 int wNom = fmNom.stringWidth(nombres[i]);
                 int wDet = fmDet.stringWidth(detalles[i]);
 
                 float xNom;
                 float xDet;
-                if (Math.abs(cos) < 0.25) {
-                    // Norte o Sur: centrado
-                    xNom = (float) (ax - wNom / 2.0);
-                    xDet = (float) (ax - wDet / 2.0);
-                } else if (cos > 0) {
-                    // Mitad derecha: alineado a la izquierda
-                    xNom = (float) ax;
-                    xDet = (float) ax;
-                } else {
-                    // Mitad izquierda: alineado a la derecha
-                    xNom = (float) (ax - wNom);
-                    xDet = (float) (ax - wDet);
-                }
-
                 float yNom;
-                if (sin < -0.5) {
-                    yNom = (float) (ay - 10.0);
-                } else if (sin > 0.5) {
-                    yNom = (float) (ay + fmNom.getAscent() + 2.0);
+
+                if (Math.abs(cos) < 0.25) {
+                    // Eje Norte o Sur: centrado horizontalmente y separado con precisión del vértice
+                    xNom = (float) (vx - wNom / 2.0);
+                    xDet = (float) (vx - wDet / 2.0);
+                    if (sin < 0) {
+                        // Norte: ambas líneas por encima del vértice
+                        yNom = (float) (vy - 22.0);
+                    } else {
+                        // Sur: justo debajo del vértice, dejando >20 px libres sobre la leyenda
+                        yNom = (float) (vy + 16.0);
+                    }
                 } else {
-                    yNom = (float) (ay - 1.0);
+                    double offsetH = 16.0;
+                    if (cos > 0) {
+                        xNom = (float) (vx + offsetH);
+                        xDet = (float) (vx + offsetH);
+                    } else {
+                        xNom = (float) (vx - offsetH - wNom);
+                        xDet = (float) (vx - offsetH - wDet);
+                    }
+                    if (sin > 0.5) {
+                        yNom = (float) (vy + 14.0);
+                    } else if (sin < -0.5) {
+                        yNom = (float) (vy - 10.0);
+                    } else {
+                        yNom = (float) (vy - 1.0);
+                    }
                 }
                 float yDet = yNom + fmDet.getHeight();
 
@@ -870,7 +928,7 @@ public class PanelRadarQoS extends JPanel {
                     + 18 + fm.stringWidth(item3);
 
             int x = Math.max(12, (w - anchoTotal) / 2);
-            int y = h - 12;
+            int y = h - 10;
 
             // Item 1: Huella real
             g2.setColor(colorHuella);
@@ -908,9 +966,12 @@ public class PanelRadarQoS extends JPanel {
         TarjetaDimensionSLA(String nombreDimension, String textoUmbralSla) {
             setLayout(new BorderLayout(4, 3));
             setBackground(COLOR_FONDO_EXTERIOR);
+            setPreferredSize(new Dimension(320, 58));
+            setMinimumSize(new Dimension(260, 56));
+            setMaximumSize(new Dimension(Integer.MAX_VALUE, 64));
             setBorder(BorderFactory.createCompoundBorder(
                     new LineBorder(COLOR_BORDE_TARJETA, 1, true),
-                    new EmptyBorder(6, 8, 6, 8)
+                    new EmptyBorder(5, 8, 5, 8)
             ));
 
             JPanel filaSup = new JPanel(new BorderLayout());
@@ -993,7 +1054,8 @@ public class PanelRadarQoS extends JPanel {
 
         BarraNivelVectorial() {
             setOpaque(false);
-            setPreferredSize(new Dimension(0, 10));
+            setPreferredSize(new Dimension(0, 9));
+            setMinimumSize(new Dimension(0, 8));
         }
 
         void setValor(double valorPct, Color colorBarra) {
@@ -1013,18 +1075,15 @@ public class PanelRadarQoS extends JPanel {
                 int y = 2;
                 int bh = Math.max(4, h - 4);
 
-                // Pista base
                 g2.setColor(COLOR_BORDE_TARJETA);
                 g2.fill(new RoundRectangle2D.Double(0, y, w, bh, bh, bh));
 
-                // Barra activa
                 if (valorPct > 0.5) {
                     double bw = (w * valorPct) / 100.0;
                     g2.setColor(colorBarra);
                     g2.fill(new RoundRectangle2D.Double(0, y, bw, bh, bh, bh));
                 }
 
-                // Marca fija del umbral contractual SLA (70 pts)
                 int xSla = (int) Math.round(w * (NIVEL_POLIGONO_SLA / 100.0));
                 g2.setColor(COLOR_POLIGONO_SLA);
                 g2.fillRect(xSla, 0, 2, h);
