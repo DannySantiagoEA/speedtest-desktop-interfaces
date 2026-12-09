@@ -40,7 +40,7 @@ import javax.swing.border.TitledBorder;
 
 /**
  * Vista interactiva de supervisión de Telemetría de Red, Instrumentación
- * Virtual, Graficación Continua Sincronizada y Diagnóstico de Dispersión (HU-03
+ * Virtual, Graficación Continua Sincronizada y Diagnóstico Multivariable (HU-03
  * a HU-06).
  *
  * Estructura modular en pestañas sobre controles operativos persistentes: -
@@ -50,7 +50,9 @@ import javax.swing.border.TitledBorder;
  * sincronizadas con doble eje (Throughput en Mbps vs. Latencia RTT en ms sobre
  * tiempo común en segundos). - Pestaña 3 (HU-06 / Tarea #28): Gráfico de
  * dispersión (Scatter Plot) de latencia individual vs. línea base media, picos
- * de jitter y marcas de paquetes perdidos.
+ * de jitter y marcas de paquetes perdidos. - Pestaña 4 (HU-06 / Tarea #29):
+ * Diagrama de radar/polar multivariable de QoS proyectando la huella real del
+ * ensayo sobre el polígono de referencia SLA.
  */
 public class PanelMonitoreoQoS extends JPanel {
 
@@ -94,9 +96,10 @@ public class PanelMonitoreoQoS extends JPanel {
     // Consola de serie temporal a 200 ms
     private JTextArea txtBitacoraTelemetria;
 
-    // Diagramas de visualización avanzada (HU-06 / Tareas #27 y #28)
+    // Diagramas de visualización avanzada (HU-06 / Tareas #27, #28 y #29)
     private PanelGraficaTemporalDual panelGraficaTemporalDual;
     private PanelDispersionLatencia panelDispersionLatencia;
+    private PanelRadarQoS panelRadarQoS;
 
     public PanelMonitoreoQoS() {
         inicializarComponentes();
@@ -251,7 +254,7 @@ public class PanelMonitoreoQoS extends JPanel {
                 "========================================================================================\n"
                 + " SPEEDTEST DESKTOP - MOTOR CONCURRENTE DE TELEMETRÍA (Δt = 200 ms / 5 Hz)\n"
                 + " Presione [► Iniciar SpeedTest Completo] para evaluar Ping, Descarga, Subida y SLA,\n"
-                + " y explore las pestañas [2. Curvas 2D] y [3. Dispersión de Latencia] de la HU-06.\n"
+                + " y explore las pestañas [2. Curvas 2D], [3. Dispersión] y [4. Radar QoS vs. SLA].\n"
                 + "========================================================================================\n"
         );
 
@@ -293,11 +296,19 @@ public class PanelMonitoreoQoS extends JPanel {
         tabDispersion.setBorder(new EmptyBorder(6, 4, 4, 4));
         tabDispersion.add(panelDispersionLatencia, BorderLayout.CENTER);
 
+        // 5. PESTAÑA 4: DIAGRAMA DE RADAR / POLAR MULTIVARIABLE QoS VS. SLA (HU-06 / TAREA #29)
+        panelRadarQoS = new PanelRadarQoS();
+        JPanel tabRadar = new JPanel(new BorderLayout());
+        tabRadar.setBackground(COLOR_FONDO_PANEL);
+        tabRadar.setBorder(new EmptyBorder(6, 4, 4, 4));
+        tabRadar.add(panelRadarQoS, BorderLayout.CENTER);
+
         pestanasVisualizacion = new JTabbedPane();
         pestanasVisualizacion.setFont(new Font("Segoe UI", Font.BOLD, 12));
         pestanasVisualizacion.addTab("1. Instrumentación Virtual y Consola (HU-05)", scrollTabInstrumentacion);
         pestanasVisualizacion.addTab("2. Curvas 2D: Throughput vs. RTT (HU-06)", tabGraficaDual);
         pestanasVisualizacion.addTab("3. Dispersión de Latencia: Scatter Plot (HU-06)", tabDispersion);
+        pestanasVisualizacion.addTab("4. Diagrama Radar: QoS vs. SLA (HU-06)", tabRadar);
 
         add(panelSuperior, BorderLayout.NORTH);
         add(pestanasVisualizacion, BorderLayout.CENTER);
@@ -445,6 +456,10 @@ public class PanelMonitoreoQoS extends JPanel {
         return panelDispersionLatencia;
     }
 
+    public PanelRadarQoS getPanelRadarQoS() {
+        return panelRadarQoS;
+    }
+
     public JTabbedPane getPestanasVisualizacion() {
         return pestanasVisualizacion;
     }
@@ -472,10 +487,11 @@ public class PanelMonitoreoQoS extends JPanel {
         // Reiniciar tarjetas consolidadas e insignia semafórica (Tarea #24)
         panelResultadosConsolidados.prepararParaNuevoEnsayo();
 
-        // Reiniciar gráficas sincronizadas y scatter plot (HU-06 / Tareas #27 y #28)
+        // Reiniciar gráficas sincronizadas, scatter plot y diagrama de radar (HU-06)
         String etiquetaDestino = host + ":" + puerto;
         panelGraficaTemporalDual.prepararNuevoEnsayo(etiquetaDestino);
         panelDispersionLatencia.prepararNuevoEnsayo(etiquetaDestino);
+        panelRadarQoS.prepararNuevoEnsayo(etiquetaDestino);
 
         barraProgresoGlobal.setValue(0);
         barraProgresoGlobal.setForeground(COLOR_BUENA_AZUL);
@@ -558,8 +574,9 @@ public class PanelMonitoreoQoS extends JPanel {
     }
 
     /**
-     * Tarea #23 (RF-VIS-01): Actualiza dinámicamente el indicador semicircular
-     * de QoS en tiempo real conforme avanzan las fases PING, DOWN y UP.
+     * Tareas #23 y #29: Actualiza dinámicamente el indicador semicircular de
+     * QoS y la huella preliminar del diagrama de radar conforme avanzan las
+     * fases.
      */
     public void actualizarIndicadorQoSEnVivo(ResultadoDiagnosticoQoS diagnosticoParcial, String etiquetaFase) {
         if (diagnosticoParcial == null) {
@@ -573,6 +590,7 @@ public class PanelMonitoreoQoS extends JPanel {
                 diagnosticoParcial.getCategoria(),
                 subtitulo
         );
+        panelRadarQoS.actualizarDiagnosticoEnVivo(diagnosticoParcial, etiquetaFase);
     }
 
     /**
@@ -661,8 +679,8 @@ public class PanelMonitoreoQoS extends JPanel {
 
     /**
      * Presenta el dictamen consolidado de la prueba completa sincronizando el
-     * rack de instrumentos (Tareas #22-#23) y el panel de tarjetas consolidadas
-     * con insignia semafórica QoS (Tarea #24).
+     * rack de instrumentos (Tareas #22-#23), el panel de tarjetas consolidadas
+     * (Tarea #24) y el diagrama de radar QoS vs. SLA (Tarea #29).
      */
     public void mostrarResultadoConsolidadoFinal(ResumenQoS resPing,
             ResumenDescarga resDown,
@@ -680,6 +698,8 @@ public class PanelMonitoreoQoS extends JPanel {
 
             indicadorSemicircularQoS.setEstadoEspecial(
                     EstadoVisualQoS.CANCELADO, 0.0, "Ensayo abortado (RF-ADQ-05)");
+
+            panelRadarQoS.mostrarCancelado();
 
             actualizarTextoFaseActiva("Fase actual: ENSAYO CANCELADO POR EL OPERADOR (Sockets cerrados de forma segura)");
             barraProgresoGlobal.setForeground(COLOR_ALERTA_NARANJA);
@@ -711,6 +731,9 @@ public class PanelMonitoreoQoS extends JPanel {
                 diagnosticoQoS.getCategoria(),
                 "SLA: " + (diagnosticoQoS.isCumpleSla() ? "CUMPLE" : "INCUMPLE")
         );
+
+        // Proyectar la huella definitiva sobre el polígono de contrato SLA (Tarea #29)
+        panelRadarQoS.mostrarDiagnosticoFinal(diagnosticoQoS);
 
         barraProgresoGlobal.setValue(100);
         Color colorCategoria = obtenerColorPorCategoria(diagnosticoQoS.getCategoria());
@@ -752,6 +775,7 @@ public class PanelMonitoreoQoS extends JPanel {
                 EstadoVisualQoS.ERROR, 0.0, "Fallo de conexión / DNS");
 
         panelResultadosConsolidados.mostrarErrorRed(mensajeError);
+        panelRadarQoS.mostrarErrorRed(mensajeError);
 
         actualizarTextoFaseActiva("Error de Red: " + mensajeError);
         barraProgresoGlobal.setForeground(COLOR_CRITICO_ROJO);
