@@ -9,17 +9,26 @@ import javax.swing.BorderFactory;
 import javax.swing.JFrame;
 import javax.swing.JLabel;
 import javax.swing.JPanel;
+import javax.swing.JTabbedPane;
 
 /**
  * Ventana principal del sistema SpeedTest Desktop. Aloja la barra de sesión
- * (HU-01), el panel selector de servidor (HU-02) y el motor concurrente de
- * monitoreo QoS (HU-03).
+ * (HU-01) y un contenedor principal de módulos en pestañas: 1. Monitoreo en
+ * Vivo e Instrumentación (HU-02 a HU-06): selector de servidor, tablero virtual
+ * de instrumentación y graficación 2D/Scatter/Radar. 2. Historial de Pruebas y
+ * Exportación CSV (HU-08 / Tarea #37): tabla interactiva con filtros,
+ * ordenamiento y acciones sobre ensayos guardados.
  */
 public class VentanaPrincipal extends JFrame {
 
+    public static final int INDICE_TAB_MONITOREO = 0;
+    public static final int INDICE_TAB_HISTORIAL = 1;
+
     private final Usuario operadorActivo;
+    private JTabbedPane pestanasPrincipales;
     private PanelSeleccionServidor panelSeleccionServidor;
     private PanelMonitoreoQoS panelMonitoreoQoS;
+    private PanelHistorialPruebas panelHistorialPruebas;
 
     public VentanaPrincipal(Usuario operadorActivo) {
         this.operadorActivo = operadorActivo;
@@ -30,6 +39,7 @@ public class VentanaPrincipal extends JFrame {
         setTitle("SpeedTest Desktop - Panel de Control y Telemetría QoS");
         setDefaultCloseOperation(JFrame.EXIT_ON_CLOSE);
         setMinimumSize(new Dimension(1060, 680));
+        setPreferredSize(new Dimension(1260, 780));
         getContentPane().setLayout(new BorderLayout());
 
         // 1. Barra superior institucional con datos de sesión (HU-01)
@@ -51,20 +61,31 @@ public class VentanaPrincipal extends JFrame {
         barraSuperior.add(lblSistema, BorderLayout.WEST);
         barraSuperior.add(lblOperador, BorderLayout.EAST);
 
-        // 2. Contenedor principal de trabajo
-        JPanel contenedorTrabajo = new JPanel(new BorderLayout());
-        contenedorTrabajo.setBackground(new Color(245, 247, 250));
+        // 2. Módulo 1: Monitoreo en Vivo, Instrumentación y Gráficas (HU-02 a HU-06)
+        JPanel contenedorMonitoreo = new JPanel(new BorderLayout());
+        contenedorMonitoreo.setBackground(new Color(245, 247, 250));
 
-        // 2.1 Panel superior de Selección de Servidor (HU-02 / RF-GUI-02)
         panelSeleccionServidor = new PanelSeleccionServidor();
-        contenedorTrabajo.add(panelSeleccionServidor, BorderLayout.NORTH);
+        contenedorMonitoreo.add(panelSeleccionServidor, BorderLayout.NORTH);
 
-        // 2.2 Panel central de Monitoreo Concurrente QoS (HU-03 / RF-ADQ-01, 04, 05)
         panelMonitoreoQoS = new PanelMonitoreoQoS();
-        contenedorTrabajo.add(panelMonitoreoQoS, BorderLayout.CENTER);
+        contenedorMonitoreo.add(panelMonitoreoQoS, BorderLayout.CENTER);
+
+        // 3. Módulo 2: Historial Tabular Interactivo y Exportación CSV (HU-08 / Tarea #37)
+        panelHistorialPruebas = new PanelHistorialPruebas();
+        JPanel contenedorHistorial = new JPanel(new BorderLayout());
+        contenedorHistorial.setBackground(new Color(245, 247, 250));
+        contenedorHistorial.setBorder(BorderFactory.createEmptyBorder(6, 6, 6, 6));
+        contenedorHistorial.add(panelHistorialPruebas, BorderLayout.CENTER);
+
+        // 4. Pestañas principales de la aplicación
+        pestanasPrincipales = new JTabbedPane();
+        pestanasPrincipales.setFont(new Font("Segoe UI", Font.BOLD, 12));
+        pestanasPrincipales.addTab("Monitoreo en Vivo e Instrumentación", contenedorMonitoreo);
+        pestanasPrincipales.addTab("Historial de Pruebas y Exportación CSV (HU-08)", contenedorHistorial);
 
         getContentPane().add(barraSuperior, BorderLayout.NORTH);
-        getContentPane().add(contenedorTrabajo, BorderLayout.CENTER);
+        getContentPane().add(pestanasPrincipales, BorderLayout.CENTER);
 
         pack();
         setLocationRelativeTo(null);
@@ -80,5 +101,28 @@ public class VentanaPrincipal extends JFrame {
 
     public PanelMonitoreoQoS getPanelMonitoreoQoS() {
         return panelMonitoreoQoS;
+    }
+
+    public PanelHistorialPruebas getPanelHistorialPruebas() {
+        return panelHistorialPruebas;
+    }
+
+    public JTabbedPane getPestanasPrincipales() {
+        return pestanasPrincipales;
+    }
+
+    /**
+     * Cambia el foco hacia la pestaña de monitoreo y gráficas (útil tras
+     * reconstruir un ensayo histórico en HU-08).
+     */
+    public void irAPestanaMonitoreo() {
+        pestanasPrincipales.setSelectedIndex(INDICE_TAB_MONITOREO);
+    }
+
+    /**
+     * Cambia el foco hacia la pestaña de historial tabular (HU-08).
+     */
+    public void irAPestanaHistorial() {
+        pestanasPrincipales.setSelectedIndex(INDICE_TAB_HISTORIAL);
     }
 }
